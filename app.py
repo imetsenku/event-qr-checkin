@@ -6,8 +6,6 @@ import secrets
 import smtplib
 import socket
 import sqlite3
-import threading
-import time
 import urllib.error
 import urllib.request
 import uuid
@@ -36,14 +34,6 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env", override=True)
 DB_PATH = BASE_DIR / "event.db"
 QR_DIR = BASE_DIR / "qr_codes"
-DEBUG_LOG = BASE_DIR / "debug-4abe78.log"
-LAST_MAIL_DEBUG = {}
-_SMTP_LOCK = threading.Lock()
-_ORIG_GETADDRINFO = socket.getaddrinfo
-
-
-def _ipv4_getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
-    return _ORIG_GETADDRINFO(host, port, socket.AF_INET, type, proto, flags)
 
 app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY", "dev-secret-change-me")
@@ -179,54 +169,15 @@ def send_ticket_email(attendee: dict, qr_path: Path) -> tuple[bool, str]:
 
     payload = msg.as_string()
     on_render = bool(os.getenv("RENDER") or os.getenv("RENDER_SERVICE_ID"))
-    # #region agent log
-    _agent_log(
-        "I",
-        "app.py:send_ticket_email:entry",
-        "mail transport",
-        {
-            "host": host,
-            "port": port,
-            "has_user": bool(username),
-            "has_pass": bool(password),
-            "from_set": bool(mail_from),
-            "on_render": on_render,
-            "has_resend": bool(os.getenv("RESEND_API_KEY", "").strip()),
-        },
-        run_id="post-fix",
-    )
-    # #endregion
     if on_render:
         return _send_https_ticket(attendee, mail_from, qr_path, html)
     try:
         _smtp_send(host, port, username, password, mail_from, attendee["email"], payload)
-        # #region agent log
-        _agent_log("C", "app.py:send_ticket_email:first_ok", "first smtp attempt succeeded", {"host": host, "port": port}, run_id="post-fix")
-        # #endregion
         return True, "Confirmation email sent."
     except Exception as first_error:
-        net_err = _is_network_error(first_error)
-        fallback_port = 587 if port == 465 else 465
-        # #region agent log
-        _agent_log(
-            "H",
-            "app.py:send_ticket_email:first_fail",
-            "first smtp attempt failed",
-            {
-                "host": host,
-                "port": port,
-                "err_type": type(first_error).__name__,
-                "errno": getattr(first_error, "errno", None),
-                "err": str(first_error),
-                "is_network": net_err,
-                "fallback_port": fallback_port,
-                "will_fallback": net_err,
-            },
-            run_id="post-fix",
-        )
-        # #endregion
-        if not net_err:
+        if not _is_network_error(first_error):
             return False, f"Could not send email: {first_error}"
+        fallback_port = 587 if port == 465 else 465
         try:
             _smtp_send(
                 "smtp.gmail.com",
@@ -237,102 +188,31 @@ def send_ticket_email(attendee: dict, qr_path: Path) -> tuple[bool, str]:
                 attendee["email"],
                 payload,
             )
-            # #region agent log
-            _agent_log(
-                "H",
-                "app.py:send_ticket_email:fallback_ok",
-                "other-port fallback succeeded",
-                {"fallback_port": fallback_port},
-                run_id="post-fix",
-            )
-            # #endregion
             return True, "Confirmation email sent."
         except Exception as second_error:
-            # #region agent log
-            _agent_log(
-                "B",
-                "app.py:send_ticket_email:fallback_fail",
-                "other-port fallback failed",
-                {
-                    "fallback_port": fallback_port,
-                    "err_type": type(second_error).__name__,
-                    "errno": getattr(second_error, "errno", None),
-                    "err": str(second_error),
-                    "is_network": _is_network_error(second_error),
-                },
-                run_id="post-fix",
-            )
-            # #endregion
             return False, f"Could not send email: {second_error}"
-
-
-def _agent_log(hypothesis_id, location, message, data, run_id="pre-fix"):
-    payload = {
-        "sessionId": "4abe78",
-        "hypothesisId": hypothesis_id,
-        "location": location,
-        "message": message,
-        "data": data,
-        "timestamp": int(time.time() * 1000),
-        "runId": run_id,
-    }
-    try:
-        with open(DEBUG_LOG, "a", encoding="utf-8") as f:
-            f.write(json.dumps(payload) + "\n")
-    except Exception:
-        pass
-    LAST_MAIL_DEBUG.clear()
-    LAST_MAIL_DEBUG.update(payload)
 
 
 def _smtp_send(host, port, username, password, mail_from, to_email, payload):
     port = int(port)
-    try:
-        ipv4 = _ORIG_GETADDRINFO(host, port, socket.AF_INET, socket.SOCK_STREAM)[0][4][0]
-    except Exception as exc:
-        ipv4 = f"resolve-failed:{type(exc).__name__}"
-    # #region agent log
-    _agent_log(
-        "F",
-        "app.py:_smtp_send",
-        "connecting ipv4",
-        {"host": host, "port": port, "ipv4": ipv4, "mode": "ssl" if port == 465 else "starttls"},
-        run_id="post-fix",
-    )
-    # #endregion
-    timeout = 8
-    with _SMTP_LOCK:
-        previous = socket.getaddrinfo
-        socket.getaddrinfo = _ipv4_getaddrinfo
-        try:
-            if port == 465:
-                with smtplib.SMTP_SSL(host, port, timeout=timeout) as smtp:
-                    smtp.login(username, password)
-                    smtp.sendmail(mail_from, [to_email], payload)
-                return
-            with smtplib.SMTP(host, port, timeout=timeout) as smtp:
-                smtp.starttls()
-                smtp.login(username, password)
-                smtp.sendmail(mail_from, [to_email], payload)
-        finally:
-            socket.getaddrinfo = previous
+    if port == 465:
+        with smtplib.SMTP_SSL(host, port, timeout=20) as smtp:
+            smtp.login(username, password)
+            smtp.sendmail(mail_from, [to_email], payload)
+        return
+    with smtplib.SMTP(host, port, timeout=20) as smtp:
+        smtp.starttls()
+        smtp.login(username, password)
+        smtp.sendmail(mail_from, [to_email], payload)
 
 
 def _send_https_ticket(attendee, mail_from, qr_path, html):
-    ok, msg = _send_resend(attendee, mail_from, qr_path, html)
-    if ok:
-        return ok, msg
-    sg_ok, sg_msg = _send_sendgrid(attendee, mail_from, qr_path, html)
-    if sg_ok:
-        return sg_ok, sg_msg
-    if "own email" in msg.lower() or "testing emails" in msg.lower():
-        if "Add SENDGRID" in sg_msg:
-            return False, (
-                "Could not send email: Resend test mode can only send to your Resend login email. "
-                "Add SENDGRID_API_KEY in Render (verify your Gmail as a sender) or register with that same Gmail to test."
-            )
-        return False, sg_msg
-    return False, msg
+    if os.getenv("SENDGRID_API_KEY", "").strip():
+        ok, msg = _send_sendgrid(attendee, mail_from, qr_path, html)
+        if ok:
+            return ok, msg
+        return False, msg
+    return _send_resend(attendee, mail_from, qr_path, html)
 
 
 def _http_json(url, headers, body):
@@ -349,9 +229,6 @@ def _http_json(url, headers, body):
 def _send_sendgrid(attendee, mail_from, qr_path, html):
     key = os.getenv("SENDGRID_API_KEY", "").strip()
     if not key:
-        # #region agent log
-        _agent_log("J", "app.py:_send_sendgrid", "missing SENDGRID_API_KEY", {}, run_id="post-fix")
-        # #endregion
         return False, "Add SENDGRID_API_KEY"
     from_email = mail_from or os.getenv("MAIL_USERNAME", "").strip()
     body = {
@@ -376,49 +253,18 @@ def _send_sendgrid(attendee, mail_from, qr_path, html):
         "Accept": "application/json",
     }
     try:
-        status, _raw = _http_json("https://api.sendgrid.com/v3/mail/send", headers, body)
-        # #region agent log
-        _agent_log("J", "app.py:_send_sendgrid", "sendgrid ok", {"status": status}, run_id="post-fix")
-        # #endregion
+        _http_json("https://api.sendgrid.com/v3/mail/send", headers, body)
         return True, "Confirmation email sent."
     except urllib.error.HTTPError as exc:
-        detail = exc.read()[:200].decode("utf-8", errors="replace")
-        # #region agent log
-        _agent_log(
-            "J",
-            "app.py:_send_sendgrid",
-            "sendgrid http error",
-            {"status": exc.code, "detail": detail[:180]},
-            run_id="post-fix",
-        )
-        # #endregion
         return False, f"Could not send email: SendGrid HTTP {exc.code}"
     except Exception as exc:
-        # #region agent log
-        _agent_log(
-            "J",
-            "app.py:_send_sendgrid",
-            "sendgrid failed",
-            {"err_type": type(exc).__name__, "err": str(exc)},
-            run_id="post-fix",
-        )
-        # #endregion
         return False, f"Could not send email: {exc}"
 
 
 def _send_resend(attendee, mail_from, qr_path, html):
     key = os.getenv("RESEND_API_KEY", "").strip()
     if not key:
-        # #region agent log
-        _agent_log(
-            "I",
-            "app.py:_send_resend",
-            "missing RESEND_API_KEY",
-            {},
-            run_id="post-fix",
-        )
-        # #endregion
-        return False, "Could not send email: Render blocks Gmail SMTP. Add RESEND_API_KEY in Render Environment."
+        return False, "Could not send email: Render blocks Gmail SMTP. Add SENDGRID_API_KEY or RESEND_API_KEY."
     resend_from = "onboarding@" + "resend." + "dev"
     body = {
         "from": f"{EVENT_NAME} <{resend_from}>",
@@ -448,40 +294,12 @@ def _send_resend(attendee, mail_from, qr_path, html):
     )
     try:
         with urllib.request.urlopen(req, timeout=20) as resp:
-            status = resp.status
-            raw = resp.read()[:300]
-        # #region agent log
-        _agent_log(
-            "I",
-            "app.py:_send_resend",
-            "resend ok",
-            {"status": status, "from_addr": resend_from},
-            run_id="post-fix",
-        )
-        # #endregion
+            resp.read()
         return True, "Confirmation email sent."
     except urllib.error.HTTPError as exc:
         detail = exc.read()[:200].decode("utf-8", errors="replace")
-        # #region agent log
-        _agent_log(
-            "I",
-            "app.py:_send_resend",
-            "resend http error",
-            {"status": exc.code, "detail": detail[:180]},
-            run_id="post-fix",
-        )
-        # #endregion
         return False, f"Could not send email: {detail[:160]}"
     except Exception as exc:
-        # #region agent log
-        _agent_log(
-            "I",
-            "app.py:_send_resend",
-            "resend failed",
-            {"err_type": type(exc).__name__, "err": str(exc)},
-            run_id="post-fix",
-        )
-        # #endregion
         return False, f"Could not send email: {exc}"
 
 
@@ -491,20 +309,6 @@ def _is_network_error(exc):
     if isinstance(exc, OSError) and getattr(exc, "errno", None) in (101, 111, 110, 113, 51, 64):
         return True
     return "Network is unreachable" in str(exc)
-
-
-@app.route("/__debug/mail")
-def debug_mail():
-    last = dict(LAST_MAIL_DEBUG)
-    try:
-        if DEBUG_LOG.exists():
-            lines = DEBUG_LOG.read_text(encoding="utf-8").strip().splitlines()
-            if lines:
-                last = json.loads(lines[-1])
-                last["_lines"] = len(lines)
-    except Exception as exc:
-        last["_read_error"] = type(exc).__name__
-    return jsonify(last)
 
 
 @app.route("/", methods=["GET", "POST"])

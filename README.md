@@ -31,6 +31,7 @@ python -m pip install -r requirements.txt
 - `MAIL_PASSWORD` — a [Gmail App Password](https://myaccount.google.com/apppasswords) (2-Step Verification must be on; do **not** use your normal Gmail password)
 - `MAIL_FROM` — usually the same as `MAIL_USERNAME`
 - `ADMIN_EMAIL` / `ADMIN_PASSWORD` — staff login for `/admin` (not an attendee account)
+- `SENDGRID_API_KEY` — required on Render so tickets can email any attendee (verify your Gmail as sender once). Optional locally.
 
 4. Start the app:
 
@@ -117,7 +118,7 @@ Confirm the terminal says it is running on http://127.0.0.1:5000.
 | --- | --- |
 | `python` is not recognized | Use `py app.py` or the full path to `python.exe` |
 | Email not sent | Check `.env`, App Password, 2-Step Verification; restart `python app.py` after editing `.env` |
-| Render: Network is unreachable | Gmail port 587 is often blocked; the app retries SSL port 465. Set `MAIL_SMTP_PORT=465` on Render if needed |
+| Render email fails | Render blocks Gmail SMTP. Set `SENDGRID_API_KEY` (verify your Gmail as a SendGrid Single Sender once). Local `python app.py` still uses Gmail SMTP. |
 | Email sent but not in Inbox | Check Spam and Promotions |
 | Camera does not start | Use HTTPS is not required on localhost; allow camera in the browser, or paste the Ticket ID |
 | Phone cannot open 127.0.0.1 | Use the computer’s LAN address from the Flask terminal (same Wi-Fi); Windows Firewall may need to allow Python |
