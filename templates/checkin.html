@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Check-in — {{ event_name }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="wrap">
+    <nav class="nav">
+      <a href="{{ url_for('register') }}">Register</a>
+      <a href="{{ url_for('checkin_page') }}">Check-in</a>
+      <a href="{{ url_for('admin') }}">Admin</a>
+    </nav>
+    <div class="card">
+      <h1>On-site check-in</h1>
+      <p class="lede">Allow camera access and point it at an attendee QR ticket.</p>
+      <div id="reader"></div>
+      <div id="scan-result">Waiting for a scan…</div>
+      <p class="meta">You can also paste a ticket ID below if the camera is unavailable.</p>
+      <form id="manual-form">
+        <label for="ticket_id">Ticket ID</label>
+        <input id="ticket_id" name="ticket_id" type="text" placeholder="UUID from the ticket">
+        <button type="submit">Mark checked in</button>
+      </form>
+    </div>
+  </div>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="{{ url_for('static', filename='checkin.js') }}"></script>
+</body>
+</html>

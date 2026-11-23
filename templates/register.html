@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Register — {{ event_name }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="wrap">
+    <nav class="nav">
+      <a href="{{ url_for('register') }}">Register</a>
+      <a href="{{ url_for('checkin_page') }}">Check-in</a>
+      <a href="{{ url_for('admin') }}">Admin</a>
+    </nav>
+    <div class="card">
+      <h1>{{ event_name }}</h1>
+      <p class="lede">Enter your details to receive a QR ticket by email.</p>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <ul class="flash">
+            {% for category, message in messages %}
+              <li class="{{ category }}">{{ message }}</li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+      {% endwith %}
+
+      {% set form = form or {} %}
+      <form method="post" id="reg-form" novalidate>
+        <label for="full_name">Full Name</label>
+        <input id="full_name" name="full_name" type="text" required
+               value="{{ form.get('full_name', '') }}">
+
+        <label for="email">Email Address</label>
+        <input id="email" name="email" type="email" required
+               value="{{ form.get('email', '') }}">
+
+        <label for="organization">Organization</label>
+        <input id="organization" name="organization" type="text" required
+               value="{{ form.get('organization', '') }}">
+
+        <label for="contact_number">Contact Number</label>
+        <input id="contact_number" name="contact_number" type="tel" required
+               value="{{ form.get('contact_number', '') }}">
+
+        <button type="submit">Register</button>
+      </form>
+    </div>
+  </div>
+  <script>
+    document.getElementById("reg-form").addEventListener("submit", function (event) {
+      const email = document.getElementById("email").value.trim();
+      const phone = document.getElementById("contact_number").value.trim();
+      const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+      const phoneOk = /^[\d\s+\-()]{7,20}$/.test(phone);
+      if (!emailOk || !phoneOk) {
+        event.preventDefault();
+        alert(!emailOk ? "Enter a valid email address." : "Enter a valid contact number.");
+      }
+    });
+  </script>
+</body>
+</html>

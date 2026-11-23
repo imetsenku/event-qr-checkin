@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin — {{ event_name }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="wrap" style="width: min(960px, calc(100% - 32px));">
+    <nav class="nav">
+      <a href="{{ url_for('register') }}">Register</a>
+      <a href="{{ url_for('checkin_page') }}">Check-in</a>
+      <a href="{{ url_for('admin') }}">Admin</a>
+    </nav>
+    <div class="card">
+      <h1>Attendees</h1>
+      <div class="stats">
+        <span>Total: {{ total }}</span>
+        <span>Checked in: {{ checked_in }}</span>
+      </div>
+      {% if attendees %}
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Organization</th>
+            <th>Phone</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for a in attendees %}
+          <tr>
+            <td>{{ a.full_name }}</td>
+            <td>{{ a.email }}</td>
+            <td>{{ a.organization }}</td>
+            <td>{{ a.contact_number }}</td>
+            <td>
+              <span class="badge {{ a.status }}">
+                {% if a.status == 'checked_in' %}Checked In{% else %}Registered{% endif %}
+              </span>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="lede">No registrations yet.</p>
+      {% endif %}
+    </div>
+  </div>
+</body>
+</html>

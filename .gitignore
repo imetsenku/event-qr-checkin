@@ -1,0 +1,7 @@
+.env
+event.db
+qr_codes/
+__pycache__/
+*.pyc
+.venv/
+venv/

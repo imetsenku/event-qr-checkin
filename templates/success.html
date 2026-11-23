@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ticket — {{ event_name }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="wrap">
+    <nav class="nav">
+      <a href="{{ url_for('register') }}">Register</a>
+      <a href="{{ url_for('checkin_page') }}">Check-in</a>
+      <a href="{{ url_for('admin') }}">Admin</a>
+    </nav>
+    <div class="card">
+      <h1>You're registered</h1>
+      <p class="lede">Save this QR code. Staff will scan it at the door.</p>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+          <div class="notice {{ category }}">{{ message }}</div>
+        {% endfor %}
+      {% endwith %}
+
+      <p class="meta">
+        <strong>{{ attendee.full_name }}</strong><br>
+        {{ attendee.email }} · {{ attendee.organization }}<br>
+        Ticket ID: {{ attendee.id }}
+      </p>
+      <img class="qr" src="{{ url_for('qr_image', ticket_id=attendee.id) }}" alt="QR ticket">
+      <p>
+        <a class="btn" href="{{ url_for('register') }}">Register another</a>
+        <a class="btn" href="{{ url_for('checkin_page') }}">Open check-in scanner</a>
+      </p>
+    </div>
+  </div>
+</body>
+</html>
