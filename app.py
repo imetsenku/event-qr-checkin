@@ -5,6 +5,7 @@ import secrets
 import smtplib
 import socket
 import sqlite3
+import threading
 import time
 import uuid
 from datetime import datetime, timezone
@@ -34,6 +35,12 @@ DB_PATH = BASE_DIR / "event.db"
 QR_DIR = BASE_DIR / "qr_codes"
 DEBUG_LOG = BASE_DIR / "debug-4abe78.log"
 LAST_MAIL_DEBUG = {}
+_SMTP_LOCK = threading.Lock()
+_ORIG_GETADDRINFO = socket.getaddrinfo
+
+
+def _ipv4_getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
+    return _ORIG_GETADDRINFO(host, port, socket.AF_INET, type, proto, flags)
 
 app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY", "dev-secret-change-me")
@@ -185,7 +192,7 @@ def send_ticket_email(attendee: dict, qr_path: Path) -> tuple[bool, str]:
     try:
         _smtp_send(host, port, username, password, mail_from, attendee["email"], payload)
         # #region agent log
-        _agent_log("C", "app.py:send_ticket_email:first_ok", "first smtp attempt succeeded", {"host": host, "port": port})
+        _agent_log("C", "app.py:send_ticket_email:first_ok", "first smtp attempt succeeded", {"host": host, "port": port}, run_id="post-fix")
         # #endregion
         return True, "Confirmation email sent."
     except Exception as first_error:
@@ -206,6 +213,7 @@ def send_ticket_email(attendee: dict, qr_path: Path) -> tuple[bool, str]:
                 "already_ssl": already_ssl,
                 "will_fallback": bool(net_err and not already_ssl),
             },
+            run_id="post-fix",
         )
         # #endregion
         if already_ssl or not net_err:
@@ -236,12 +244,13 @@ def send_ticket_email(attendee: dict, qr_path: Path) -> tuple[bool, str]:
                     "err": str(second_error),
                     "is_network": _is_network_error(second_error),
                 },
+                run_id="post-fix",
             )
             # #endregion
             return False, f"Could not send email: {second_error}"
 
 
-def _agent_log(hypothesis_id, location, message, data):
+def _agent_log(hypothesis_id, location, message, data, run_id="pre-fix"):
     payload = {
         "sessionId": "4abe78",
         "hypothesisId": hypothesis_id,
@@ -249,7 +258,7 @@ def _agent_log(hypothesis_id, location, message, data):
         "message": message,
         "data": data,
         "timestamp": int(time.time() * 1000),
-        "runId": "pre-fix",
+        "runId": run_id,
     }
     try:
         with open(DEBUG_LOG, "a", encoding="utf-8") as f:
@@ -261,23 +270,35 @@ def _agent_log(hypothesis_id, location, message, data):
 
 
 def _smtp_send(host, port, username, password, mail_from, to_email, payload):
+    port = int(port)
+    try:
+        ipv4 = _ORIG_GETADDRINFO(host, port, socket.AF_INET, socket.SOCK_STREAM)[0][4][0]
+    except Exception as exc:
+        ipv4 = f"resolve-failed:{type(exc).__name__}"
     # #region agent log
     _agent_log(
-        "E",
+        "F",
         "app.py:_smtp_send",
-        "connecting",
-        {"host": host, "port": int(port), "mode": "ssl" if int(port) == 465 else "starttls"},
+        "connecting ipv4",
+        {"host": host, "port": port, "ipv4": ipv4, "mode": "ssl" if port == 465 else "starttls"},
+        run_id="post-fix",
     )
     # #endregion
-    if int(port) == 465:
-        with smtplib.SMTP_SSL(host, port, timeout=20) as smtp:
-            smtp.login(username, password)
-            smtp.sendmail(mail_from, [to_email], payload)
-        return
-    with smtplib.SMTP(host, port, timeout=20) as smtp:
-        smtp.starttls()
-        smtp.login(username, password)
-        smtp.sendmail(mail_from, [to_email], payload)
+    with _SMTP_LOCK:
+        previous = socket.getaddrinfo
+        socket.getaddrinfo = _ipv4_getaddrinfo
+        try:
+            if port == 465:
+                with smtplib.SMTP_SSL(host, port, timeout=20) as smtp:
+                    smtp.login(username, password)
+                    smtp.sendmail(mail_from, [to_email], payload)
+                return
+            with smtplib.SMTP(host, port, timeout=20) as smtp:
+                smtp.starttls()
+                smtp.login(username, password)
+                smtp.sendmail(mail_from, [to_email], payload)
+        finally:
+            socket.getaddrinfo = previous
 
 
 def _is_network_error(exc):
