@@ -352,6 +352,8 @@ def _send_resend(attendee, mail_from, qr_path, html):
         headers={
             "Authorization": f"Bearer {key}",
             "Content-Type": "application/json",
+            "User-Agent": "EventQrCheckin/1.0 (Render)",
+            "Accept": "application/json",
         },
         method="POST",
     )
