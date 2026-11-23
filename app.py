@@ -331,8 +331,9 @@ def _send_resend(attendee, mail_from, qr_path, html):
         )
         # #endregion
         return False, "Could not send email: Render blocks Gmail SMTP. Add RESEND_API_KEY in Render Environment."
+    resend_from = "onboarding@" + "resend." + "dev"
     body = {
-        "from": f"{EVENT_NAME} <beth.t@example.com>",
+        "from": f"{EVENT_NAME} <{resend_from}>",
         "to": [attendee["email"]],
         "reply_to": mail_from or None,
         "subject": f"Your {EVENT_NAME} ticket",
@@ -366,7 +367,7 @@ def _send_resend(attendee, mail_from, qr_path, html):
             "I",
             "app.py:_send_resend",
             "resend ok",
-            {"status": status},
+            {"status": status, "from_addr": resend_from},
             run_id="post-fix",
         )
         # #endregion
