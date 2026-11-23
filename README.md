@@ -9,7 +9,7 @@ A simple event app: attendees register online, receive a QR ticket by email, and
 | Attendee | Registration form | http://127.0.0.1:5000/ |
 | Attendee | Ticket + QR after signup | shown automatically after Register |
 | Staff | Camera / ticket-ID check-in | http://127.0.0.1:5000/checkin |
-| Staff | List of attendees and status | http://127.0.0.1:5000/admin |
+| Staff | Admin login, then attendee list | http://127.0.0.1:5000/admin |
 
 On another phone or laptop on the same Wi-Fi, replace `127.0.0.1` with the computer’s local IP (printed in the terminal, for example `http://192.168.1.18:5000`).
 
@@ -30,6 +30,7 @@ python -m pip install -r requirements.txt
 - `MAIL_USERNAME` — Gmail address that sends tickets
 - `MAIL_PASSWORD` — a [Gmail App Password](https://myaccount.google.com/apppasswords) (2-Step Verification must be on; do **not** use your normal Gmail password)
 - `MAIL_FROM` — usually the same as `MAIL_USERNAME`
+- `ADMIN_EMAIL` / `ADMIN_PASSWORD` — staff login for `/admin` (not an attendee account)
 
 4. Start the app:
 
@@ -89,9 +90,10 @@ Confirm the terminal says it is running on http://127.0.0.1:5000.
 
 ### 3. Confirm the database
 
-1. Tab B: open http://127.0.0.1:5000/admin
-2. Your test person should appear with status **Registered**.
-3. Optional: in the project folder, open `qr_codes/` and confirm a `.png` file named with that ticket ID.
+1. Tab B: open http://127.0.0.1:5000/admin — you should see the staff login page.
+2. Sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `.env`.
+3. Your test person should appear with status **Registered**. The admin email is not an attendee.
+4. Optional: in the project folder, open `qr_codes/` and confirm a `.png` file named with that ticket ID.
 
 ### 4. Check in
 

@@ -1,9 +1,11 @@
 import os
 import re
+import secrets
 import smtplib
 import sqlite3
 import uuid
 from datetime import datetime, timezone
+from functools import wraps
 from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -19,6 +21,7 @@ from flask import (
     render_template,
     request,
     send_from_directory,
+    session,
     url_for,
 )
 
@@ -30,6 +33,8 @@ QR_DIR = BASE_DIR / "qr_codes"
 app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY", "dev-secret-change-me")
 EVENT_NAME = os.getenv("EVENT_NAME", "Campus Event")
+ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "").strip().lower()
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 PHONE_RE = re.compile(r"^[\d\s+\-()]{7,20}$")
@@ -59,8 +64,23 @@ def init_db():
         )
         """
     )
+    if ADMIN_EMAIL:
+        conn.execute(
+            "DELETE FROM attendees WHERE lower(email) = ?",
+            (ADMIN_EMAIL,),
+        )
     conn.commit()
     conn.close()
+
+
+def admin_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if not session.get("admin"):
+            return redirect(url_for("admin_login"))
+        return view(*args, **kwargs)
+
+    return wrapped
 
 
 def generate_qr(ticket_id: str) -> Path:
@@ -154,6 +174,8 @@ def register():
         errors.append("Organization is required.")
     if not PHONE_RE.match(contact_number):
         errors.append("Enter a valid contact number.")
+    if ADMIN_EMAIL and email == ADMIN_EMAIL:
+        errors.append("That email is reserved for staff login.")
 
     if errors:
         for message in errors:
@@ -300,7 +322,38 @@ def api_checkin():
     )
 
 
+@app.route("/admin/login", methods=["GET", "POST"])
+def admin_login():
+    if session.get("admin"):
+        return redirect(url_for("admin"))
+
+    form_email = ""
+    if request.method == "POST":
+        form_email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+        email_ok = ADMIN_EMAIL and secrets.compare_digest(form_email, ADMIN_EMAIL)
+        password_ok = ADMIN_PASSWORD and secrets.compare_digest(password, ADMIN_PASSWORD)
+        if email_ok and password_ok:
+            session["admin"] = True
+            return redirect(url_for("admin"))
+        flash("Incorrect email or password.", "error")
+
+    return render_template(
+        "login.html",
+        event_name=EVENT_NAME,
+        form_email=form_email,
+    )
+
+
+@app.route("/admin/logout", methods=["POST"])
+def admin_logout():
+    session.pop("admin", None)
+    flash("You have been logged out.", "ok")
+    return redirect(url_for("admin_login"))
+
+
 @app.route("/admin")
+@admin_required
 def admin():
     conn = get_db()
     rows = conn.execute(

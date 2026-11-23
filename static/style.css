@@ -37,10 +37,27 @@ body {
   margin-bottom: 20px;
 }
 
-.nav a {
+.nav a,
+.nav button.linkish {
   color: var(--accent-dark);
   text-decoration: none;
   font-weight: 600;
+}
+
+.nav form {
+  margin: 0;
+}
+
+.nav button.linkish {
+  background: none;
+  padding: 0;
+  border-radius: 0;
+  font-size: 1rem;
+}
+
+.nav button.linkish:hover {
+  background: none;
+  color: var(--accent);
 }
 
 .card {
@@ -69,7 +86,8 @@ label {
 
 input[type="text"],
 input[type="email"],
-input[type="tel"] {
+input[type="tel"],
+input[type="password"] {
   width: 100%;
   padding: 12px 14px;
   border: 1px solid var(--line);

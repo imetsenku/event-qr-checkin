@@ -12,6 +12,9 @@
       <a href="{{ url_for('register') }}">Register</a>
       <a href="{{ url_for('checkin_page') }}">Check-in</a>
       <a href="{{ url_for('admin') }}">Admin</a>
+      <form method="post" action="{{ url_for('admin_logout') }}">
+        <button class="linkish" type="submit">Log out</button>
+      </form>
     </nav>
     <div class="card">
       <h1>Attendees</h1>
