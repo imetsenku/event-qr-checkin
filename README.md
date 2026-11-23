@@ -123,3 +123,31 @@ Confirm the terminal says it is running on http://127.0.0.1:5000.
 | Port 5000 already in use | Close the other `python app.py` window and start again |
 
 Do not commit `.env`, `event.db`, or `qr_codes/` (they are in `.gitignore`).
+
+---
+
+## Deploy on Render
+
+This app is meant for [Render](https://render.com) (a Python process), not Vercel. Vercel cannot keep the SQLite database or QR files.
+
+**Free-tier note:** the site may sleep when idle (first load can take ~30–60 seconds). SQLite lives on the instance disk, so data can reset after sleep or a new deploy. Fine for a class demo.
+
+1. Push this repo to GitHub (private is fine).
+2. On Render: **New → Web Service** → connect the repo.
+3. Build command: `pip install -r requirements.txt`
+4. Start command: `gunicorn app:app --bind 0.0.0.0:$PORT`
+5. Add environment variables (same keys as `.env`, never commit the real values):
+
+| Key | Notes |
+| --- | --- |
+| `SECRET_KEY` | New random string (not `change-me`) |
+| `EVENT_NAME` | e.g. Campus Event |
+| `MAIL_USERNAME` | Gmail address |
+| `MAIL_PASSWORD` | Gmail App Password |
+| `MAIL_FROM` | Usually the same Gmail |
+| `MAIL_SMTP_HOST` | `smtp.gmail.com` |
+| `MAIL_SMTP_PORT` | `587` |
+| `ADMIN_EMAIL` | Staff login email |
+| `ADMIN_PASSWORD` | Staff login password |
+
+6. Deploy, then open `https://<your-service>.onrender.com/` and run the same demo as locally (`/`, `/admin`, `/checkin`).

@@ -19,6 +19,7 @@ Owner: Encio (student). Prefer coding in the existing Flask files, not a rewrite
 - Gmail SMTP (`smtp.gmail.com:587`) using an App Password in `.env`
 - Frontend: Jinja templates + `static/style.css` + `static/checkin.js` (`html5-qrcode` CDN)
 - Run: `python app.py` → http://127.0.0.1:5000 (also LAN IP printed in the terminal)
+- Production: Render + gunicorn (`Procfile`, `render.yaml`). Do not deploy this SQLite app to Vercel.
 
 ## Layout
 
@@ -72,7 +73,7 @@ Email missing or SMTP fail: still save registration and QR; show a warning on su
 | Extra staff accounts | still env for now; do not invent a users table unless asked |
 | Prevent double register by phone | extra UNIQUE or lookup in `register()` |
 | Multiple events | new `events` table; do not overload `attendees` without a plan |
-| Hosting | keep `host="0.0.0.0"`; never put App Password in the repo |
+| Hosting | Render web service + env vars; never put App Password in the repo |
 
 When adding a column, update `CREATE TABLE` **and** existing DBs (simple approach: document “delete `event.db` and restart” for a class demo, or add `ALTER TABLE` in `init_db`).
 
