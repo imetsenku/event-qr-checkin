@@ -197,7 +197,7 @@ def send_ticket_email(attendee: dict, qr_path: Path) -> tuple[bool, str]:
     )
     # #endregion
     if on_render:
-        return _send_resend(attendee, mail_from, qr_path, html)
+        return _send_https_ticket(attendee, mail_from, qr_path, html)
     try:
         _smtp_send(host, port, username, password, mail_from, attendee["email"], payload)
         # #region agent log
@@ -318,6 +318,94 @@ def _smtp_send(host, port, username, password, mail_from, to_email, payload):
             socket.getaddrinfo = previous
 
 
+def _send_https_ticket(attendee, mail_from, qr_path, html):
+    ok, msg = _send_resend(attendee, mail_from, qr_path, html)
+    if ok:
+        return ok, msg
+    sg_ok, sg_msg = _send_sendgrid(attendee, mail_from, qr_path, html)
+    if sg_ok:
+        return sg_ok, sg_msg
+    if "own email" in msg.lower() or "testing emails" in msg.lower():
+        if "Add SENDGRID" in sg_msg:
+            return False, (
+                "Could not send email: Resend test mode can only send to your Resend login email. "
+                "Add SENDGRID_API_KEY in Render (verify your Gmail as a sender) or register with that same Gmail to test."
+            )
+        return False, sg_msg
+    return False, msg
+
+
+def _http_json(url, headers, body):
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(body).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        return resp.status, resp.read()[:300]
+
+
+def _send_sendgrid(attendee, mail_from, qr_path, html):
+    key = os.getenv("SENDGRID_API_KEY", "").strip()
+    if not key:
+        # #region agent log
+        _agent_log("J", "app.py:_send_sendgrid", "missing SENDGRID_API_KEY", {}, run_id="post-fix")
+        # #endregion
+        return False, "Add SENDGRID_API_KEY"
+    from_email = mail_from or os.getenv("MAIL_USERNAME", "").strip()
+    body = {
+        "personalizations": [{"to": [{"email": attendee["email"]}]}],
+        "from": {"email": from_email, "name": EVENT_NAME},
+        "subject": f"Your {EVENT_NAME} ticket",
+        "content": [{"type": "text/html", "value": html}],
+        "attachments": [
+            {
+                "content": base64.b64encode(qr_path.read_bytes()).decode("ascii"),
+                "filename": "ticket.png",
+                "type": "image/png",
+                "disposition": "inline",
+                "content_id": "ticketqr",
+            }
+        ],
+    }
+    headers = {
+        "Authorization": f"Bearer {key}",
+        "Content-Type": "application/json",
+        "User-Agent": "EventQrCheckin/1.0 (Render)",
+        "Accept": "application/json",
+    }
+    try:
+        status, _raw = _http_json("https://api.sendgrid.com/v3/mail/send", headers, body)
+        # #region agent log
+        _agent_log("J", "app.py:_send_sendgrid", "sendgrid ok", {"status": status}, run_id="post-fix")
+        # #endregion
+        return True, "Confirmation email sent."
+    except urllib.error.HTTPError as exc:
+        detail = exc.read()[:200].decode("utf-8", errors="replace")
+        # #region agent log
+        _agent_log(
+            "J",
+            "app.py:_send_sendgrid",
+            "sendgrid http error",
+            {"status": exc.code, "detail": detail[:180]},
+            run_id="post-fix",
+        )
+        # #endregion
+        return False, f"Could not send email: SendGrid HTTP {exc.code}"
+    except Exception as exc:
+        # #region agent log
+        _agent_log(
+            "J",
+            "app.py:_send_sendgrid",
+            "sendgrid failed",
+            {"err_type": type(exc).__name__, "err": str(exc)},
+            run_id="post-fix",
+        )
+        # #endregion
+        return False, f"Could not send email: {exc}"
+
+
 def _send_resend(attendee, mail_from, qr_path, html):
     key = os.getenv("RESEND_API_KEY", "").strip()
     if not key:
@@ -383,7 +471,7 @@ def _send_resend(attendee, mail_from, qr_path, html):
             run_id="post-fix",
         )
         # #endregion
-        return False, f"Could not send email: Resend HTTP {exc.code}"
+        return False, f"Could not send email: {detail[:160]}"
     except Exception as exc:
         # #region agent log
         _agent_log(
