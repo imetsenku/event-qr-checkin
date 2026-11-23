@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 import re
@@ -7,6 +8,8 @@ import socket
 import sqlite3
 import threading
 import time
+import urllib.error
+import urllib.request
 import uuid
 from datetime import datetime, timezone
 from functools import wraps
@@ -175,20 +178,26 @@ def send_ticket_email(attendee: dict, qr_path: Path) -> tuple[bool, str]:
     msg.attach(image)
 
     payload = msg.as_string()
+    on_render = bool(os.getenv("RENDER") or os.getenv("RENDER_SERVICE_ID"))
     # #region agent log
     _agent_log(
-        "A",
+        "I",
         "app.py:send_ticket_email:entry",
-        "smtp config",
+        "mail transport",
         {
             "host": host,
             "port": port,
             "has_user": bool(username),
             "has_pass": bool(password),
             "from_set": bool(mail_from),
+            "on_render": on_render,
+            "has_resend": bool(os.getenv("RESEND_API_KEY", "").strip()),
         },
+        run_id="post-fix",
     )
     # #endregion
+    if on_render:
+        return _send_resend(attendee, mail_from, qr_path, html)
     try:
         _smtp_send(host, port, username, password, mail_from, attendee["email"], payload)
         # #region agent log
@@ -291,21 +300,98 @@ def _smtp_send(host, port, username, password, mail_from, to_email, payload):
         run_id="post-fix",
     )
     # #endregion
+    timeout = 8
     with _SMTP_LOCK:
         previous = socket.getaddrinfo
         socket.getaddrinfo = _ipv4_getaddrinfo
         try:
             if port == 465:
-                with smtplib.SMTP_SSL(host, port, timeout=20) as smtp:
+                with smtplib.SMTP_SSL(host, port, timeout=timeout) as smtp:
                     smtp.login(username, password)
                     smtp.sendmail(mail_from, [to_email], payload)
                 return
-            with smtplib.SMTP(host, port, timeout=20) as smtp:
+            with smtplib.SMTP(host, port, timeout=timeout) as smtp:
                 smtp.starttls()
                 smtp.login(username, password)
                 smtp.sendmail(mail_from, [to_email], payload)
         finally:
             socket.getaddrinfo = previous
+
+
+def _send_resend(attendee, mail_from, qr_path, html):
+    key = os.getenv("RESEND_API_KEY", "").strip()
+    if not key:
+        # #region agent log
+        _agent_log(
+            "I",
+            "app.py:_send_resend",
+            "missing RESEND_API_KEY",
+            {},
+            run_id="post-fix",
+        )
+        # #endregion
+        return False, "Could not send email: Render blocks Gmail SMTP. Add RESEND_API_KEY in Render Environment."
+    body = {
+        "from": f"{EVENT_NAME} <beth.t@example.com>",
+        "to": [attendee["email"]],
+        "reply_to": mail_from or None,
+        "subject": f"Your {EVENT_NAME} ticket",
+        "html": html,
+        "attachments": [
+            {
+                "filename": "ticket.png",
+                "content": base64.b64encode(qr_path.read_bytes()).decode("ascii"),
+            }
+        ],
+    }
+    if not body["reply_to"]:
+        del body["reply_to"]
+    req = urllib.request.Request(
+        "https://api.resend.com/emails",
+        data=json.dumps(body).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {key}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            status = resp.status
+            raw = resp.read()[:300]
+        # #region agent log
+        _agent_log(
+            "I",
+            "app.py:_send_resend",
+            "resend ok",
+            {"status": status},
+            run_id="post-fix",
+        )
+        # #endregion
+        return True, "Confirmation email sent."
+    except urllib.error.HTTPError as exc:
+        detail = exc.read()[:200].decode("utf-8", errors="replace")
+        # #region agent log
+        _agent_log(
+            "I",
+            "app.py:_send_resend",
+            "resend http error",
+            {"status": exc.code, "detail": detail[:180]},
+            run_id="post-fix",
+        )
+        # #endregion
+        return False, f"Could not send email: Resend HTTP {exc.code}"
+    except Exception as exc:
+        # #region agent log
+        _agent_log(
+            "I",
+            "app.py:_send_resend",
+            "resend failed",
+            {"err_type": type(exc).__name__, "err": str(exc)},
+            run_id="post-fix",
+        )
+        # #endregion
+        return False, f"Could not send email: {exc}"
 
 
 def _is_network_error(exc):
@@ -318,7 +404,16 @@ def _is_network_error(exc):
 
 @app.route("/__debug/mail")
 def debug_mail():
-    return jsonify(LAST_MAIL_DEBUG)
+    last = dict(LAST_MAIL_DEBUG)
+    try:
+        if DEBUG_LOG.exists():
+            lines = DEBUG_LOG.read_text(encoding="utf-8").strip().splitlines()
+            if lines:
+                last = json.loads(lines[-1])
+                last["_lines"] = len(lines)
+    except Exception as exc:
+        last["_read_error"] = type(exc).__name__
+    return jsonify(last)
 
 
 @app.route("/", methods=["GET", "POST"])
