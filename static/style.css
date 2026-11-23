@@ -23,11 +23,18 @@ body {
   background:
     radial-gradient(circle at top right, #d9f3ef 0, transparent 40%),
     var(--bg);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+  padding-bottom: env(safe-area-inset-bottom);
 }
 
 .wrap {
   width: min(720px, calc(100% - 32px));
   margin: 32px auto 48px;
+}
+
+.wrap.wide {
+  width: min(960px, calc(100% - 32px));
 }
 
 .nav {
@@ -42,6 +49,9 @@ body {
   color: var(--accent-dark);
   text-decoration: none;
   font-weight: 600;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
 }
 
 .nav form {
@@ -92,7 +102,7 @@ input[type="password"] {
   padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  font-size: 1rem;
+  font-size: 16px;
   margin-bottom: 16px;
   background: #fff;
 }
@@ -150,8 +160,9 @@ button:hover,
 
 .qr {
   display: block;
-  width: 220px;
-  height: 220px;
+  width: min(220px, 100%);
+  height: auto;
+  aspect-ratio: 1;
   margin: 16px 0;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -161,6 +172,12 @@ button:hover,
 .meta {
   color: var(--muted);
   font-size: 0.95rem;
+}
+
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 table {
@@ -197,7 +214,7 @@ td {
 
 #reader {
   width: 100%;
-  max-width: 420px;
+  max-width: min(420px, 100%);
   margin: 0 auto 16px;
 }
 
@@ -219,4 +236,47 @@ td {
   padding: 8px 12px;
   border-radius: 8px;
   font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .wrap,
+  .wrap.wide {
+    width: calc(100% - 24px);
+    margin: 16px auto 32px;
+  }
+
+  .card {
+    padding: 18px;
+    border-radius: 14px;
+  }
+
+  h1 {
+    font-size: 1.45rem;
+  }
+
+  .nav {
+    gap: 8px 14px;
+    margin-bottom: 14px;
+  }
+
+  button,
+  .btn {
+    width: 100%;
+    text-align: center;
+    padding: 14px 18px;
+  }
+
+  .nav button.linkish {
+    width: auto;
+    padding: 0;
+  }
+
+  .stats {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  table {
+    min-width: 640px;
+  }
 }

@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
-  <div class="wrap" style="width: min(960px, calc(100% - 32px));">
+  <div class="wrap wide">
     <nav class="nav">
       <a href="{{ url_for('admin') }}">Attendees</a>
       <a href="{{ url_for('checkin_page') }}">Check-in</a>
@@ -23,6 +23,7 @@
         <span>Checked in: {{ checked_in }}</span>
       </div>
       {% if attendees %}
+      <div class="table-scroll">
       <table>
         <thead>
           <tr>
@@ -49,6 +50,7 @@
           {% endfor %}
         </tbody>
       </table>
+      </div>
       {% else %}
       <p class="lede">No registrations yet.</p>
       {% endif %}
