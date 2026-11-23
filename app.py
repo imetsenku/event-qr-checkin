@@ -2,6 +2,7 @@ import os
 import re
 import secrets
 import smtplib
+import socket
 import sqlite3
 import uuid
 from datetime import datetime, timezone
@@ -162,14 +163,47 @@ def send_ticket_email(attendee: dict, qr_path: Path) -> tuple[bool, str]:
     image.add_header("Content-Disposition", "inline", filename=f"{attendee['id']}.png")
     msg.attach(image)
 
+    payload = msg.as_string()
     try:
-        with smtplib.SMTP(host, port, timeout=20) as smtp:
-            smtp.starttls()
-            smtp.login(username, password)
-            smtp.sendmail(mail_from, [attendee["email"]], msg.as_string())
+        _smtp_send(host, port, username, password, mail_from, attendee["email"], payload)
         return True, "Confirmation email sent."
-    except Exception as exc:
-        return False, f"Could not send email: {exc}"
+    except Exception as first_error:
+        already_ssl = port == 465 and host == "smtp.gmail.com"
+        if already_ssl or not _is_network_error(first_error):
+            return False, f"Could not send email: {first_error}"
+        try:
+            _smtp_send(
+                "smtp.gmail.com",
+                465,
+                username,
+                password,
+                mail_from,
+                attendee["email"],
+                payload,
+            )
+            return True, "Confirmation email sent."
+        except Exception as second_error:
+            return False, f"Could not send email: {second_error}"
+
+
+def _smtp_send(host, port, username, password, mail_from, to_email, payload):
+    if int(port) == 465:
+        with smtplib.SMTP_SSL(host, port, timeout=20) as smtp:
+            smtp.login(username, password)
+            smtp.sendmail(mail_from, [to_email], payload)
+        return
+    with smtplib.SMTP(host, port, timeout=20) as smtp:
+        smtp.starttls()
+        smtp.login(username, password)
+        smtp.sendmail(mail_from, [to_email], payload)
+
+
+def _is_network_error(exc):
+    if isinstance(exc, (TimeoutError, socket.timeout, socket.gaierror, ConnectionError)):
+        return True
+    if isinstance(exc, OSError) and getattr(exc, "errno", None) in (101, 111, 110, 113, 51, 64):
+        return True
+    return "Network is unreachable" in str(exc)
 
 
 @app.route("/", methods=["GET", "POST"])

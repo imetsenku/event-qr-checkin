@@ -21,7 +21,7 @@ services:
       - key: MAIL_SMTP_HOST
         value: smtp.gmail.com
       - key: MAIL_SMTP_PORT
-        value: "587"
+        value: "465"
       - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_PASSWORD

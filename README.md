@@ -117,6 +117,7 @@ Confirm the terminal says it is running on http://127.0.0.1:5000.
 | --- | --- |
 | `python` is not recognized | Use `py app.py` or the full path to `python.exe` |
 | Email not sent | Check `.env`, App Password, 2-Step Verification; restart `python app.py` after editing `.env` |
+| Render: Network is unreachable | Gmail port 587 is often blocked; the app retries SSL port 465. Set `MAIL_SMTP_PORT=465` on Render if needed |
 | Email sent but not in Inbox | Check Spam and Promotions |
 | Camera does not start | Use HTTPS is not required on localhost; allow camera in the browser, or paste the Ticket ID |
 | Phone cannot open 127.0.0.1 | Use the computer’s LAN address from the Flask terminal (same Wi-Fi); Windows Firewall may need to allow Python |
