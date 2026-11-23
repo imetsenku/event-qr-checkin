@@ -8,8 +8,8 @@ A simple event app: attendees register online, receive a QR ticket by email, and
 | --- | --- | --- |
 | Attendee | Registration form | http://127.0.0.1:5000/ |
 | Attendee | Ticket + QR after signup | shown automatically after Register |
-| Staff | Camera / ticket-ID check-in | http://127.0.0.1:5000/checkin |
-| Staff | Admin login, then attendee list | http://127.0.0.1:5000/admin |
+| Staff | Login, then attendee list | http://127.0.0.1:5000/admin |
+| Staff | Check-in scanner (login required) | http://127.0.0.1:5000/checkin |
 
 On another phone or laptop on the same Wi-Fi, replace `127.0.0.1` with the computer’s local IP (printed in the terminal, for example `http://192.168.1.18:5000`).
 
@@ -58,7 +58,7 @@ Each email can only register once. If you try again with the same address, the f
 
 ## For staff (event-day check-in)
 
-1. On a laptop or phone, open `/checkin` and allow the camera.
+1. Sign in at `/admin`, then open **Check-in** (or `/checkin`). Allow the camera.
 2. Point the camera at the attendee’s QR (on the success page, a screenshot, or the email).
 3. The page should show **Checked In — [name]**.
 4. If the camera is blocked, paste the **Ticket ID** from the ticket page and click **Mark checked in**.
@@ -98,7 +98,7 @@ Confirm the terminal says it is running on http://127.0.0.1:5000.
 ### 4. Check in
 
 1. Tab A: keep the QR visible (success page or the email).
-2. Tab B: open http://127.0.0.1:5000/checkin
+2. Tab B: after staff login, open http://127.0.0.1:5000/checkin
 3. Allow the camera and scan the QR, **or** copy the Ticket ID from the success page, paste it, and click **Mark checked in**.
 4. You should see **Checked In — [your test name]**.
 5. Refresh `/admin`. Status should be **Checked In**.

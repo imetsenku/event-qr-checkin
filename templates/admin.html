@@ -9,9 +9,9 @@
 <body>
   <div class="wrap" style="width: min(960px, calc(100% - 32px));">
     <nav class="nav">
-      <a href="{{ url_for('register') }}">Register</a>
+      <a href="{{ url_for('admin') }}">Attendees</a>
       <a href="{{ url_for('checkin_page') }}">Check-in</a>
-      <a href="{{ url_for('admin') }}">Admin</a>
+      <a href="{{ url_for('register') }}">Register</a>
       <form method="post" action="{{ url_for('admin_logout') }}">
         <button class="linkish" type="submit">Log out</button>
       </form>

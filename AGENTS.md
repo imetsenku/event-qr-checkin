@@ -8,8 +8,8 @@ Campus event flow:
 
 1. Attendee submits Full Name, Email, Organization, Contact Number.
 2. App stores a row, generates a unique QR (ticket UUID), emails it via Gmail SMTP.
-3. Staff scan the QR on `/checkin` (or paste the ticket ID) to mark **Checked In**.
-4. `/admin` requires staff login (`ADMIN_EMAIL` / `ADMIN_PASSWORD` in `.env`), then lists attendees.
+3. Staff log in, then scan the QR on `/checkin` (or paste the ticket ID) to mark **Checked In**.
+4. `/admin` and `/checkin` require the same staff login (`ADMIN_EMAIL` / `ADMIN_PASSWORD`).
 
 Owner: Encio (student). Prefer coding in the existing Flask files, not a rewrite.
 
@@ -44,8 +44,8 @@ QR payload is the ticket **UUID**, not the email. Duplicate email → flash erro
 - `GET/POST /` — register; on success generate QR, send email, redirect to `/success/<id>`
 - `GET /success/<ticket_id>` — QR preview; do **not** resend email on refresh
 - `GET /qr/<ticket_id>` — PNG
-- `GET /checkin` — camera + manual ticket ID
-- `POST /api/checkin` JSON `{ "ticket_id": "..." }` → `checked_in` / `already_checked_in` / `invalid`
+- `GET /checkin` — camera + manual ticket ID (staff login required)
+- `POST /api/checkin` JSON `{ "ticket_id": "..." }` → `checked_in` / `already_checked_in` / `invalid` (401 if not logged in)
 - `GET /admin/login`, `POST /admin/login` — staff session
 - `POST /admin/logout` — clear session
 - `GET /admin` — attendee list (login required)

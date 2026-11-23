@@ -10,12 +10,11 @@
   <div class="wrap">
     <nav class="nav">
       <a href="{{ url_for('register') }}">Register</a>
-      <a href="{{ url_for('checkin_page') }}">Check-in</a>
-      <a href="{{ url_for('admin') }}">Admin</a>
+      <a href="{{ url_for('admin') }}">Staff</a>
     </nav>
     <div class="card">
       <h1>Staff login</h1>
-      <p class="lede">Sign in to view the attendee list.</p>
+      <p class="lede">Sign in to view attendees and check people in.</p>
 
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
@@ -28,6 +27,9 @@
       {% endwith %}
 
       <form method="post">
+        {% if next_path %}
+        <input type="hidden" name="next" value="{{ next_path }}">
+        {% endif %}
         <label for="email">Email Address</label>
         <input id="email" name="email" type="email" required
                value="{{ form_email }}">

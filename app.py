@@ -73,11 +73,28 @@ def init_db():
     conn.close()
 
 
+ALLOWED_NEXT = {"/admin", "/checkin"}
+
+
+def safe_next(value):
+    if value in ALLOWED_NEXT:
+        return value
+    return url_for("admin")
+
+
 def admin_required(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
         if not session.get("admin"):
-            return redirect(url_for("admin_login"))
+            if request.path.startswith("/api/"):
+                return jsonify(
+                    {
+                        "ok": False,
+                        "status": "unauthorized",
+                        "message": "Staff login required.",
+                    }
+                ), 401
+            return redirect(url_for("admin_login", next=request.path))
         return view(*args, **kwargs)
 
     return wrapped
@@ -266,11 +283,13 @@ def qr_image(ticket_id):
 
 
 @app.route("/checkin")
+@admin_required
 def checkin_page():
     return render_template("checkin.html", event_name=EVENT_NAME)
 
 
 @app.route("/api/checkin", methods=["POST"])
+@admin_required
 def api_checkin():
     data = request.get_json(silent=True) or {}
     ticket_id = (data.get("ticket_id") or "").strip()
@@ -324,8 +343,9 @@ def api_checkin():
 
 @app.route("/admin/login", methods=["GET", "POST"])
 def admin_login():
+    next_path = request.values.get("next", "")
     if session.get("admin"):
-        return redirect(url_for("admin"))
+        return redirect(safe_next(next_path))
 
     form_email = ""
     if request.method == "POST":
@@ -335,13 +355,14 @@ def admin_login():
         password_ok = ADMIN_PASSWORD and secrets.compare_digest(password, ADMIN_PASSWORD)
         if email_ok and password_ok:
             session["admin"] = True
-            return redirect(url_for("admin"))
+            return redirect(safe_next(next_path))
         flash("Incorrect email or password.", "error")
 
     return render_template(
         "login.html",
         event_name=EVENT_NAME,
         form_email=form_email,
+        next_path=next_path if next_path in ALLOWED_NEXT else "",
     )
 
 
