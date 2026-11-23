@@ -197,10 +197,10 @@ def send_ticket_email(attendee: dict, qr_path: Path) -> tuple[bool, str]:
         return True, "Confirmation email sent."
     except Exception as first_error:
         net_err = _is_network_error(first_error)
-        already_ssl = port == 465 and host == "smtp.gmail.com"
+        fallback_port = 587 if port == 465 else 465
         # #region agent log
         _agent_log(
-            "A",
+            "H",
             "app.py:send_ticket_email:first_fail",
             "first smtp attempt failed",
             {
@@ -210,18 +210,18 @@ def send_ticket_email(attendee: dict, qr_path: Path) -> tuple[bool, str]:
                 "errno": getattr(first_error, "errno", None),
                 "err": str(first_error),
                 "is_network": net_err,
-                "already_ssl": already_ssl,
-                "will_fallback": bool(net_err and not already_ssl),
+                "fallback_port": fallback_port,
+                "will_fallback": net_err,
             },
             run_id="post-fix",
         )
         # #endregion
-        if already_ssl or not net_err:
+        if not net_err:
             return False, f"Could not send email: {first_error}"
         try:
             _smtp_send(
                 "smtp.gmail.com",
-                465,
+                fallback_port,
                 username,
                 password,
                 mail_from,
@@ -229,7 +229,13 @@ def send_ticket_email(attendee: dict, qr_path: Path) -> tuple[bool, str]:
                 payload,
             )
             # #region agent log
-            _agent_log("C", "app.py:send_ticket_email:fallback_ok", "465 fallback succeeded", {})
+            _agent_log(
+                "H",
+                "app.py:send_ticket_email:fallback_ok",
+                "other-port fallback succeeded",
+                {"fallback_port": fallback_port},
+                run_id="post-fix",
+            )
             # #endregion
             return True, "Confirmation email sent."
         except Exception as second_error:
@@ -237,8 +243,9 @@ def send_ticket_email(attendee: dict, qr_path: Path) -> tuple[bool, str]:
             _agent_log(
                 "B",
                 "app.py:send_ticket_email:fallback_fail",
-                "465 fallback failed",
+                "other-port fallback failed",
                 {
+                    "fallback_port": fallback_port,
                     "err_type": type(second_error).__name__,
                     "errno": getattr(second_error, "errno", None),
                     "err": str(second_error),
