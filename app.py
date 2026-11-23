@@ -1,9 +1,11 @@
+import json
 import os
 import re
 import secrets
 import smtplib
 import socket
 import sqlite3
+import time
 import uuid
 from datetime import datetime, timezone
 from functools import wraps
@@ -30,6 +32,8 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env", override=True)
 DB_PATH = BASE_DIR / "event.db"
 QR_DIR = BASE_DIR / "qr_codes"
+DEBUG_LOG = BASE_DIR / "debug-4abe78.log"
+LAST_MAIL_DEBUG = {}
 
 app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY", "dev-secret-change-me")
@@ -164,12 +168,47 @@ def send_ticket_email(attendee: dict, qr_path: Path) -> tuple[bool, str]:
     msg.attach(image)
 
     payload = msg.as_string()
+    # #region agent log
+    _agent_log(
+        "A",
+        "app.py:send_ticket_email:entry",
+        "smtp config",
+        {
+            "host": host,
+            "port": port,
+            "has_user": bool(username),
+            "has_pass": bool(password),
+            "from_set": bool(mail_from),
+        },
+    )
+    # #endregion
     try:
         _smtp_send(host, port, username, password, mail_from, attendee["email"], payload)
+        # #region agent log
+        _agent_log("C", "app.py:send_ticket_email:first_ok", "first smtp attempt succeeded", {"host": host, "port": port})
+        # #endregion
         return True, "Confirmation email sent."
     except Exception as first_error:
+        net_err = _is_network_error(first_error)
         already_ssl = port == 465 and host == "smtp.gmail.com"
-        if already_ssl or not _is_network_error(first_error):
+        # #region agent log
+        _agent_log(
+            "A",
+            "app.py:send_ticket_email:first_fail",
+            "first smtp attempt failed",
+            {
+                "host": host,
+                "port": port,
+                "err_type": type(first_error).__name__,
+                "errno": getattr(first_error, "errno", None),
+                "err": str(first_error),
+                "is_network": net_err,
+                "already_ssl": already_ssl,
+                "will_fallback": bool(net_err and not already_ssl),
+            },
+        )
+        # #endregion
+        if already_ssl or not net_err:
             return False, f"Could not send email: {first_error}"
         try:
             _smtp_send(
@@ -181,12 +220,55 @@ def send_ticket_email(attendee: dict, qr_path: Path) -> tuple[bool, str]:
                 attendee["email"],
                 payload,
             )
+            # #region agent log
+            _agent_log("C", "app.py:send_ticket_email:fallback_ok", "465 fallback succeeded", {})
+            # #endregion
             return True, "Confirmation email sent."
         except Exception as second_error:
+            # #region agent log
+            _agent_log(
+                "B",
+                "app.py:send_ticket_email:fallback_fail",
+                "465 fallback failed",
+                {
+                    "err_type": type(second_error).__name__,
+                    "errno": getattr(second_error, "errno", None),
+                    "err": str(second_error),
+                    "is_network": _is_network_error(second_error),
+                },
+            )
+            # #endregion
             return False, f"Could not send email: {second_error}"
 
 
+def _agent_log(hypothesis_id, location, message, data):
+    payload = {
+        "sessionId": "4abe78",
+        "hypothesisId": hypothesis_id,
+        "location": location,
+        "message": message,
+        "data": data,
+        "timestamp": int(time.time() * 1000),
+        "runId": "pre-fix",
+    }
+    try:
+        with open(DEBUG_LOG, "a", encoding="utf-8") as f:
+            f.write(json.dumps(payload) + "\n")
+    except Exception:
+        pass
+    LAST_MAIL_DEBUG.clear()
+    LAST_MAIL_DEBUG.update(payload)
+
+
 def _smtp_send(host, port, username, password, mail_from, to_email, payload):
+    # #region agent log
+    _agent_log(
+        "E",
+        "app.py:_smtp_send",
+        "connecting",
+        {"host": host, "port": int(port), "mode": "ssl" if int(port) == 465 else "starttls"},
+    )
+    # #endregion
     if int(port) == 465:
         with smtplib.SMTP_SSL(host, port, timeout=20) as smtp:
             smtp.login(username, password)
@@ -204,6 +286,11 @@ def _is_network_error(exc):
     if isinstance(exc, OSError) and getattr(exc, "errno", None) in (101, 111, 110, 113, 51, 64):
         return True
     return "Network is unreachable" in str(exc)
+
+
+@app.route("/__debug/mail")
+def debug_mail():
+    return jsonify(LAST_MAIL_DEBUG)
 
 
 @app.route("/", methods=["GET", "POST"])
