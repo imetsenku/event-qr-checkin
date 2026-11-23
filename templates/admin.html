@@ -18,9 +18,22 @@
     </nav>
     <div class="card">
       <h1>Attendees</h1>
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <ul class="flash">
+            {% for category, message in messages %}
+              <li class="{{ category }}">{{ message }}</li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+      {% endwith %}
       <div class="stats">
         <span>Total: {{ total }}</span>
         <span>Checked in: {{ checked_in }}</span>
+        <form method="post" action="{{ url_for('admin_clear') }}"
+              onsubmit="return confirm('Delete guest registrations so those emails can register again? Staff login will stay.');">
+          <button class="btn-danger" type="submit">Clear for demo</button>
+        </form>
       </div>
       {% if attendees %}
       <div class="table-scroll">

@@ -229,6 +229,19 @@ td {
   display: flex;
   gap: 16px;
   margin-bottom: 16px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.btn-danger {
+  background: var(--danger);
+  color: white;
+  font-size: 0.85rem;
+  padding: 8px 12px;
+}
+
+.btn-danger:hover {
+  background: #991b1b;
 }
 
 .stats span {
@@ -266,8 +279,13 @@ td {
     padding: 14px 18px;
   }
 
-  .nav button.linkish {
+  .nav button.linkish,
+  .btn-danger {
     width: auto;
+    padding: 8px 12px;
+  }
+
+  .nav button.linkish {
     padding: 0;
   }
 

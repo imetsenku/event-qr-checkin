@@ -512,6 +512,26 @@ def admin_logout():
     return redirect(url_for("admin_login"))
 
 
+@app.route("/admin/clear", methods=["POST"])
+@admin_required
+def admin_clear():
+    conn = get_db()
+    if ADMIN_EMAIL:
+        conn.execute(
+            "DELETE FROM attendees WHERE lower(email) != ?",
+            (ADMIN_EMAIL,),
+        )
+    else:
+        conn.execute("DELETE FROM attendees")
+    conn.commit()
+    conn.close()
+    if QR_DIR.exists():
+        for path in QR_DIR.glob("*.png"):
+            path.unlink(missing_ok=True)
+    flash("Attendee list cleared. Those emails can register again.", "ok")
+    return redirect(url_for("admin"))
+
+
 @app.route("/admin")
 @admin_required
 def admin():
